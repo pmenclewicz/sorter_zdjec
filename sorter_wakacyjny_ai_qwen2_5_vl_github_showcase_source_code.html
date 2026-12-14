@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sorter Wakacyjny AI (Qwen2.5-VL) — Dokumentacja i Kod Źródłowy</title>
+  <!-- Ładowanie Tailwind CSS z CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Ładowanie czcionki Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            ghbg: '#0d1117',
+            ghsurface: '#161b22',
+            ghsurface2: '#21262d',
+            ghborder: '#30363d',
+            ghtext: '#e6edf3',
+            ghmuted: '#8b949e',
+            ghaccent: '#2f81f7',
+            ghsuccess: '#3fb950',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Płynne przewijanie i subtelne style scrollbarów dla bloków kodu */
+    html {
+      scroll-behavior: smooth;
+    }
+    pre::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    pre::-webkit-scrollbar-thumb {
+      background: #30363d;
+      border-radius: 9999px;
+    }
+    pre::-webkit-scrollbar-track {
+      background: #0d1117;
+    }
+  </style>
+</head>
+<body class="bg-ghbg text-ghtext font-sans antialiased selection:bg-ghaccent/30 selection:text-white">
+  <!-- Górny pasek nawigacji w stylu repozytorium GitHub -->
+  <header class="sticky top-0 z-40 border-b border-ghborder bg-ghsurface/95 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+      <div class="flex items-center gap-3">
+        <!-- Ikona SVG reprezentująca repozytorium / model wizyjny -->
+        <div class="flex h-9 w-9 items-center justify-center rounded-lg border border-ghborder bg-ghsurface2 text-ghaccent">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2 text-sm sm:text-base font-semibold">
+            <span class="text-ghmuted">lokalny-ai</span>
+            <span class="text-ghmuted">/</span>
+            <span class="text-white">vacation-session-sorter-qwen25vl</span>
+            <span class="rounded-full border border-ghborder bg-ghsurface2 px-2.5 py-0.5 text-xs font-medium text-ghmuted">Public</span>
+          </div>
+          <p class="text-xs text-ghmuted">Hybrydowy sorter sesji zdjęciowych CPU + AMD iGPU (Vulkan) • Model: <code class="text-ghaccent">qwen2.5vl:7b</code></p>
+        </div>
+      </div>
+
+      <!-- Szybkie odnośniki do sekcji -->
+      <nav class="flex flex-wrap items-center gap-1 sm:gap-2 text-xs sm:text-sm">
+        <a href="#opis" class="rounded-md px-3 py-1.5 font-medium text-ghtext hover:bg-ghsurface2 transition">Opis projektu</a>
+        <a href="#architektura" class="rounded-md px-3 py-1.5 font-medium text-ghtext hover:bg-ghsurface2 transition">Architektura CPU + GPU</a>
+        <a href="#struktura" class="rounded-md px-3 py-1.5 font-medium text-ghtext hover:bg-ghsurface2 transition">Struktura i CSV</a>
+        <a href="#kod-zrodlowy" class="rounded-md bg-ghaccent px-3 py-1.5 font-medium text-white hover:bg-blue-500 transition">Kod źródłowy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-12">
+    <!-- Sekcja Hero -->
+    <section id="opis" class="rounded-xl border border-ghborder bg-ghsurface p-6 sm:p-8 shadow-sm">
+      <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
+        <div class="space-y-4 max-w-3xl">
+          <div class="inline-flex items-center gap-2 rounded-full border border-ghsuccess/40 bg-ghsuccess/10 px-3 py-1 text-xs font-medium text-ghsuccess">
+            <span>●</span> Lokalna analiza VLM • Bez chmury • Pełny raport CSV
+          </div>
+          <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
+            Sorter Zdjęć Wakacyjnych AI na bazie <span class="text-ghaccent">Qwen2.5-VL</span>
+          </h1>
+          <p class="text-sm sm:text-base leading-relaxed text-ghmuted">
+            Narzędzie do automatycznego porządkowania albumów zdjęciowych z zachowaniem oryginalnych nazw plików.
+            Zamiast klasyfikować każde zdjęcie osobno, skrypt łączy fotografie wykonane w zbliżonym czasie w <strong>sesje (np. co 3 godziny)</strong>,
+            odczytuje metadane <strong>EXIF i współrzędne GPS</strong>, skaluje próbki (1–3 zdjęcia na sesję) do <strong>448 px</strong> na CPU,
+            a następnie zleca rozpoznanie wydarzenia lokalnemu modelowi <code class="text-ghtext">qwen2.5vl:7b</code> w Ollamie na zintegrowanej grafice AMD (Vulkan).
+          </p>
+
+          <!-- Tagi technologiczne -->
+          <div class="flex flex-wrap gap-2 pt-1">
+            <span class="rounded-md border border-ghborder bg-ghsurface2 px-2.5 py-1 font-mono text-xs text-ghtext">Python 3.10+</span>
+            <span class="rounded-md border border-ghborder bg-ghsurface2 px-2.5 py-1 font-mono text-xs text-ghtext">Ollama • qwen2.5vl:7b</span>
+            <span class="rounded-md border border-ghborder bg-ghsurface2 px-2.5 py-1 font-mono text-xs text-ghtext">AMD iGPU (Vulkan)</span>
+            <span class="rounded-md border border-ghborder bg-ghsurface2 px-2.5 py-1 font-mono text-xs text-ghtext">Streamlit UI + CLI</span>
+            <span class="rounded-md border border-ghborder bg-ghsurface2 px-2.5 py-1 font-mono text-xs text-ghtext">Pydantic JSON Schema</span>
+          </div>
+        </div>
+
+        <!-- Karta szybkich parametrów -->
+        <aside class="w-full lg:w-80 shrink-0 rounded-lg border border-ghborder bg-ghbg p-4 space-y-3">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-ghmuted">Kluczowe parametry wydajności</h2>
+          <dl class="space-y-2.5 text-sm">
+            <div class="flex items-center justify-between border-b border-ghborder/60 pb-2">
+              <dt class="text-ghmuted">Model wizyjny</dt>
+              <dd class="font-mono text-xs font-medium text-ghaccent">qwen2.5vl:7b</dd>
+            </div>
+            <div class="flex items-center justify-between border-b border-ghborder/60 pb-2">
+              <dt class="text-ghmuted">Kontekst / Tokeny</dt>
+              <dd class="font-mono text-xs text-ghtext">num_ctx=4096 / pred=220</dd>
+            </div>
+            <div class="flex items-center justify-between border-b border-ghborder/60 pb-2">
+              <dt class="text-ghmuted">Rozdzielczość próbki</dt>
+              <dd class="font-mono text-xs text-ghtext">max_size=448 (JPEG q=75)</dd>
+            </div>
+            <div class="flex items-center justify-between border-b border-ghborder/60 pb-2">
+              <dt class="text-ghmuted">Odstęp sesji</dt>
+              <dd class="font-mono text-xs text-ghtext">3 godziny</dd>
+            </div>
+            <div class="flex items-center justify-between">
+              <dt class="text-ghmuted">Raport wynikowy</dt>
+              <dd class="font-mono text-xs text-ghsuccess">raport_sortowania.csv</dd>
+            </div>
+          </dl>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Architektura CPU + GPU i optymalizacje -->
+    <section id="architektura" class="space-y-4">
+      <div>
+        <h2 class="text-xl sm:text-2xl font-bold text-white">Architektura hybrydowa CPU + AMD iGPU (Vulkan)</h2>
+        <p class="text-sm text-ghmuted mt-1">Rozdzielenie zadań pomiędzy wielowątkowy procesor a zintegrowaną grafikę z pamięcią współdzieloną.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="rounded-xl border border-ghborder bg-ghsurface p-5 space-y-2">
+          <div class="text-xs font-mono uppercase tracking-wider text-ghaccent">Etap 1 • Wielowątkowe CPU</div>
+          <h3 class="text-base font-semibold text-white">EXIF, GPS i grupowanie w sesje</h3>
+          <p class="text-sm text-ghmuted leading-relaxed">
+            Wątki robocze <code class="text-ghtext">ThreadPoolExecutor</code> odczytują daty wykonania, tagi GPS (zamieniane lokalnie przez <code class="text-ghtext">reverse_geocoder</code> na miejscowość i kraj) oraz odkładają zrzuty ekranu do <code class="text-ghtext">_Zrzuty_ekranu</code>.
+          </p>
+        </div>
+
+        <div class="rounded-xl border border-ghborder bg-ghsurface p-5 space-y-2">
+          <div class="text-xs font-mono uppercase tracking-wider text-ghaccent">Etap 2 • Próbkowanie 448 px</div>
+          <h3 class="text-base font-semibold text-white">Mniejszy narzut na pamięć iGPU</h3>
+          <p class="text-sm text-ghmuted leading-relaxed">
+            Dla krótkich sesji (do 5 zdjęć) wybierana jest 1 klatka środkowa, dla średnich (do 15) — 2, a dla dłuższych — maksymalnie 3 obrazy skalowane do <strong>448 px</strong>. Pozwala to zmieścić wejście w <code class="text-ghtext">num_ctx=4096</code> bez błędów przekroczenia kontekstu.
+          </p>
+        </div>
+
+        <div class="rounded-xl border border-ghborder bg-ghsurface p-5 space-y-2">
+          <div class="text-xs font-mono uppercase tracking-wider text-ghsuccess">Etap 3 • Wnioskowanie Vulkan</div>
+          <h3 class="text-base font-semibold text-white">Strukturalny JSON z Qwen2.5-VL</h3>
+          <p class="text-sm text-ghmuted leading-relaxed">
+            Ollama zwraca odpowiedź zgodną ze schematem Pydantic (<code class="text-ghtext">typ_sesji</code>, <code class="text-ghtext">nazwa_wydarzenia</code>, <code class="text-ghtext">co_widac</code>). Limit <code class="text-ghtext">num_predict=220</code> chroni opis przed ucięciem JSON-a w połowie zdania.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Struktura katalogów, 7 kategorii i raport CSV -->
+    <section id="struktura" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="rounded-xl border border-ghborder bg-ghsurface p-6 space-y-4">
+        <h2 class="text-lg font-bold text-white">Struktura folderów wyjściowych</h2>
+        <p class="text-sm text-ghmuted">Dokumenty trafiają do osobnego katalogu, a wydarzenia są porządkowane chronologicznie z prefiksem dnia miesiąca:</p>
+        <pre class="overflow-x-auto rounded-lg border border-ghborder bg-ghbg p-4 font-mono text-xs leading-relaxed text-ghtext">sorted_photos/
+├── _Dokumenty_i_Paragony/
+├── _Zrzuty_ekranu/
+├── 2026/
+│   └── 2026_07_Lipiec/
+│       └── 14_Zwiedzanie - Rzym/
+│           ├── IMG_1001.JPG
+│           └── IMG_1002.JPG
+└── raport_sortowania.csv</pre>
+      </div>
+
+      <div class="rounded-xl border border-ghborder bg-ghsurface p-6 space-y-4">
+        <h2 class="text-lg font-bold text-white">7 kategorii i raport CSV</h2>
+        <p class="text-sm text-ghmuted">Każdy posortowany plik jest dopisywany do <code class="text-ghtext">raport_sortowania.csv</code> (kodowanie <code class="text-ghtext">utf-8-sig</code>, separator <code class="text-ghtext">;</code>):</p>
+        <ul class="space-y-1.5 text-xs sm:text-sm font-mono text-ghtext">
+          <li>• <span class="text-ghaccent">Dokumenty_i_Paragony</span> — paragony, bilety, faktury, notatki</li>
+          <li>• <span class="text-ghaccent">Plaza_i_Woda</span> — plaża, morze, jezioro, kąpiele</li>
+          <li>• <span class="text-ghaccent">Gory_i_Przyroda</span> — góry, szlaki, las, krajobrazy</li>
+          <li>• <span class="text-ghaccent">Zwiedzanie_i_Miasto</span> — zabytki, architektura, spacery</li>
+          <li>• <span class="text-ghaccent">Jedzenie_i_Restauracje</span> — posiłki, kawiarnie, lokale</li>
+          <li>• <span class="text-ghaccent">Podroz_i_Transport</span> — trasa, pociąg, samochód, lotnisko</li>
+          <li>• <span class="text-ghaccent">Spotkania_i_Portrety</span> — bliskie selfie, spotkania bez tła turystycznego</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Instrukcja uruchomienia -->
+    <section class="rounded-xl border border-ghborder bg-ghsurface p-6 space-y-4">
+      <h2 class="text-lg font-bold text-white">Szybki start (Windows + Ollama Vulkan)</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="space-y-2">
+          <div class="text-xs font-semibold uppercase tracking-wider text-ghmuted">1. Pobranie modelu i uruchomienie Ollamy</div>
+          <pre class="overflow-x-auto rounded-lg border border-ghborder bg-ghbg p-3.5 font-mono text-xs text-ghtext">ollama pull qwen2.5vl:7b
+ollama serve</pre>
+        </div>
+        <div class="space-y-2">
+          <div class="text-xs font-semibold uppercase tracking-wider text-ghmuted">2. Uruchomienie CLI lub interfejsu Streamlit</div>
+          <pre class="overflow-x-auto rounded-lg border border-ghborder bg-ghbg p-3.5 font-mono text-xs text-ghtext">python smart_sorter_turbo.py
+# lub interfejs webowy:
+streamlit run app.py</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sekcja kodu źródłowego z zakładkami i kopiowaniem -->
+    <section id="kod-zrodlowy" class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-white">Pełny kod źródłowy projektu</h2>
+          <p class="text-sm text-ghmuted">Przełączaj między skryptem konsolowym (<code class="text-ghtext">smart_sorter_turbo.py</code>) a aplikacją webową (<code class="text-ghtext">app.py</code>).</p>
+        </div>
+
+        <!-- Zakładki plików -->
+        <div class="inline-flex rounded-lg border border-ghborder bg-ghsurface p-1 self-start" role="tablist">
+          <button id="tab-cli" type="button" role="tab" aria-selected="true" onclick="switchTab('cli')" class="rounded-md bg-ghsurface2 px-3 py-1.5 font-mono text-xs font-medium text-white transition">
+            smart_sorter_turbo.py
+          </button>
+          <button id="tab-ui" type="button" role="tab" aria-selected="false" onclick="switchTab('ui')" class="rounded-md px-3 py-1.5 font-mono text-xs font-medium text-ghmuted hover:text-white transition">
+            app.py (Streamlit)
+          </button>
+        </div>
+      </div>
+
+      <!-- Kontener pliku CLI -->
+      <div id="panel-cli" class="overflow-hidden rounded-xl border border-ghborder bg-ghsurface">
+        <div class="flex items-center justify-between border-b border-ghborder bg-ghsurface2/70 px-4 py-2.5">
+          <span class="font-mono text-xs font-medium text-ghtext">smart_sorter_turbo.py</span>
+          <button type="button" onclick="copyCode('code-cli', 'btn-copy-cli')" id="btn-copy-cli" class="rounded-md border border-ghborder bg-ghsurface px-3 py-1 text-xs font-medium text-ghtext hover:bg-ghbg transition">
+            Kopiuj kod
+          </button>
+        </div>
+        <pre class="max-h-[620px] overflow-auto bg-ghbg p-4 font-mono text-xs leading-relaxed text-ghtext"><code id="code-cli">import os
+import io
+import csv
+import shutil
+from datetime import datetime, timedelta
+from typing import Literal
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from PIL import Image, ExifTags
+from pydantic import BaseModel
+from tqdm import tqdm
+import reverse_geocoder as rg
+import ollama
+
+# Opcjonalna obsługa plików HEIC (np. z iPhone'a)
+try:
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:
+    pass
+
+# --- KONFIGURACJA WYDAJNOŚCI ---
+INPUT_DIR = "input_photos"
+OUTPUT_DIR = "sorted_photos"
+MODEL_NAME = "qwen2.5vl:7b"
+SESSION_GAP_HOURS = 3
+
+# Ustaw 1 przy OLLAMA_NUM_PARALLEL=1 (bezpiecznie dla pamięci iGPU), lub 2 przy OLLAMA_NUM_PARALLEL=2
+GPU_WORKERS = 1
+# Liczba wątków CPU do odczytu EXIF, skalowania obrazów i warstw CPU w Ollamie
+CPU_WORKERS = os.cpu_count() or 4
+
+POLISH_MONTHS = {
+    1: "01_Styczen", 2: "02_Luty", 3: "03_Marzec", 4: "04_Kwiecien",
+    5: "05_Maj", 6: "06_Czerwiec", 7: "07_Lipiec", 8: "08_Sierpien",
+    9: "09_Wrzesien", 10: "10_Pazdziernik", 11: "11_Listopad", 12: "12_Grudzien"
+}
+
+class SessionClassification(BaseModel):
+    typ_sesji: Literal[
+        "Dokumenty_i_Paragony",
+        "Plaza_i_Woda",
+        "Gory_i_Przyroda",
+        "Zwiedzanie_i_Miasto",
+        "Jedzenie_i_Restauracje",
+        "Podroz_i_Transport",
+        "Spotkania_i_Portrety"
+    ]
+    nazwa_wydarzenia: str
+    co_widac: str
+
+SYSTEM_PROMPT = """Jesteś precyzyjnym fotoedytorem porządkującym album z wakacji.
+Otrzymujesz 1 do 3 reprezentatywnych zdjęć z JEDNEJ sesji (zrobionych w tym samym czasie) oraz dane o lokalizacji GPS.
+
+ZADANIE:
+1. Określ główny temat całej sesji (wybierz jeden z dostępnych typów).
+2. Wymyśl krótką, naturalną polską nazwę folderu (2-4 słowa, bez znaków specjalnych), np. "Wycieczka w góry", "Zwiedzanie centrum", "Obiad nad morzem".
+3. Jeśli podano miasto/kraj z GPS i pasuje do zdjęć, możesz dodać je po myślniku (np. "Zwiedzanie - Rzym", "Plaża - Sopot"). Jeśli brak GPS lub to mała nieznana wieś, NIE zgaduj nazwy miasta!
+
+ZASADY PRIORYTETÓW:
+- Jeśli zdjęcia przedstawiają paragony, bilety, rozkłady jazdy lub skany kartek -&gt; wybierz "Dokumenty_i_Paragony".
+- Jeśli ludzie stoją na tle zabytków, miasta, gór lub plaży -&gt; wybierz kategorię MIEJSCA ("Zwiedzanie_i_Miasto", "Gory_i_Przyroda", "Plaza_i_Woda"), a NIE "Spotkania_i_Portrety".
+- Wybierz "Spotkania_i_Portrety" tylko dla bliskich selfie lub spotkań w domu/ogrodzie bez kontekstu turystycznego."""
+
+# --- FUNKCJE POMOCNICZE (CPU) ---
+
+def _convert_to_degrees(value):
+    return float(value[0]) + (float(value[1]) / 60.0) + (float(value[2]) / 3600.0)
+
+def extract_exif_info(file_path):
+    dt = None
+    gps_coords = None
+    has_camera_make = False
+
+    try:
+        with Image.open(file_path) as img:
+            exif_raw = img._getexif()
+            if exif_raw:
+                exif = {ExifTags.TAGS.get(k, k): v for k, v in exif_raw.items()}
+                if "Make" in exif or "Model" in exif:
+                    has_camera_make = True
+
+                for date_tag in ("DateTimeOriginal", "DateTimeDigitized", "DateTime"):
+                    if date_tag in exif:
+                        try:
+                            dt = datetime.strptime(str(exif[date_tag]).strip(), "%Y:%m:%d %H:%M:%S")
+                            break
+                        except ValueError:
+                            pass
+
+                if "GPSInfo" in exif:
+                    gps_info = {ExifTags.GPSTAGS.get(k, k): v for k, v in exif["GPSInfo"].items()}
+                    if "GPSLatitude" in gps_info and "GPSLongitude" in gps_info:
+                        lat = _convert_to_degrees(gps_info["GPSLatitude"])
+                        if gps_info.get("GPSLatitudeRef") == "S":
+                            lat = -lat
+                        lon = _convert_to_degrees(gps_info["GPSLongitude"])
+                        if gps_info.get("GPSLongitudeRef") == "W":
+                            lon = -lon
+                        gps_coords = (lat, lon)
+    except Exception:
+        pass
+
+    if dt is None:
+        dt = datetime.fromtimestamp(os.path.getmtime(file_path))
+
+    fname_lower = os.path.basename(file_path).lower()
+    is_screenshot = (
+        "screenshot" in fname_lower
+        or "zrzut" in fname_lower
+        or (fname_lower.endswith(".png") and not has_camera_make)
+    )
+
+    return {"path": file_path, "dt": dt, "gps": gps_coords, "is_ss": is_screenshot}
+
+def get_location_name(coords_list):
+    valid = [c for c in coords_list if c is not None]
+    if not valid:
+        return "Brak danych GPS"
+    lat, lon = valid[len(valid) // 2]
+    res = rg.search((lat, lon), mode=1)
+    if res:
+        return f"{res[0].get('name', '')} ({res[0].get('cc', '')})"
+    return "Brak danych GPS"
+
+def prepare_image_bytes(file_path, max_size=448):
+    with Image.open(file_path) as img:
+        img_copy = img.convert("RGB")
+        img_copy.thumbnail((max_size, max_size))
+        buf = io.BytesIO()
+        img_copy.save(buf, format="JPEG", quality=75)
+        return buf.getvalue()
+
+def sanitize_folder_name(name):
+    for ch in '&lt;&gt;:"/\\|?*':
+        name = name.replace(ch, "")
+    return name.strip().strip(".")
+
+def select_sample_paths(session):
+    n = len(session)
+    if n &lt;= 5:
+        return [session[n // 2]["path"]]
+    if n &lt;= 15:
+        return [session[0]["path"], session[n // 2]["path"]]
+    return [session[0]["path"], session[n // 2]["path"], session[-1]["path"]]
+
+def copy_single_file(args):
+    src_path, target_dir, session_dt_str, location_str, event_type, reason = args
+    orig_name = os.path.basename(src_path)
+    dest_path = os.path.join(target_dir, orig_name)
+    if os.path.exists(dest_path):
+        base, ext = os.path.splitext(orig_name)
+        dest_path = os.path.join(target_dir, f"{base}_kopia{ext}")
+    shutil.copy2(src_path, dest_path)
+    return [orig_name, session_dt_str, location_str, event_type, target_dir, reason]
+
+# --- ANALIZA SESJI (PRZYGOTOWANIE CPU -&gt; WNIOSKOWANIE GPU) ---
+
+def process_single_session(session):
+    session_dt = session[0]["dt"]
+    session_dt_str = session_dt.strftime("%Y-%m-%d %H:%M")
+    location_str = get_location_name([p["gps"] for p in session])
+
+    sample_paths = select_sample_paths(session)
+    images_bytes = [prepare_image_bytes(p, max_size=448) for p in sample_paths]
+
+    user_msg = (
+        f"Data sesji: {session_dt_str}\n"
+        f"Liczba zdjęć w sesji: {len(session)}\n"
+        f"Lokalizacja z GPS: {location_str}\n"
+        f"Przeanalizuj załączone zdjęcia reprezentatywne i nazwij to wydarzenie."
+    )
+
+    try:
+        response = ollama.chat(
+            model=MODEL_NAME,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_msg, "images": images_bytes}
+            ],
+            format=SessionClassification.model_json_schema(),
+            options={
+                "temperature": 0.1,
+                "num_ctx": 4096,
+                "num_predict": 220,
+                "num_thread": CPU_WORKERS
+            }
+        )
+        res = SessionClassification.model_validate_json(response.message.content)
+        event_type = res.typ_sesji
+        event_name = sanitize_folder_name(res.nazwa_wydarzenia) or event_type
+        reason = res.co_widac
+    except Exception as e:
+        event_type = "Nieklasyfikowane"
+        event_name = f"Sesja_{session_dt.strftime('%Y%m%d_%H%M')}"
+        reason = f"Błąd: {e}"
+
+    if event_type == "Dokumenty_i_Paragony":
+        target_dir = os.path.join(OUTPUT_DIR, "_Dokumenty_i_Paragony")
+    else:
+        year_str = str(session_dt.year)
+        month_str = f"{session_dt.year}_{POLISH_MONTHS[session_dt.month]}"
+        day_prefix = session_dt.strftime("%d")
+        target_dir = os.path.join(OUTPUT_DIR, year_str, month_str, f"{day_prefix}_{event_name}")
+
+    os.makedirs(target_dir, exist_ok=True)
+
+    copy_tasks = [
+        (p["path"], target_dir, session_dt_str, location_str, event_type, reason)
+        for p in session
+    ]
+    with ThreadPoolExecutor(max_workers=min(CPU_WORKERS, len(copy_tasks) or 1)) as io_pool:
+        session_report = list(io_pool.map(copy_single_file, copy_tasks))
+
+    return session_report
+
+def run_turbo_sort():
+    os.makedirs(INPUT_DIR, exist_ok=True)
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+    valid_ext = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".heic")
+    files = [os.path.join(INPUT_DIR, f) for f in os.listdir(INPUT_DIR) if f.lower().endswith(valid_ext)]
+
+    if not files:
+        print(f"Brak zdjęć w '{INPUT_DIR}'.")
+        return
+
+    with ThreadPoolExecutor(max_workers=CPU_WORKERS) as executor:
+        results = list(tqdm(executor.map(extract_exif_info, files), total=len(files), desc="Odczyt EXIF"))
+
+    photo_records = [item for item in results if not item["is_ss"]]
+    screenshots = [item["path"] for item in results if item["is_ss"]]
+
+    report_rows = []
+    if screenshots:
+        ss_dir = os.path.join(OUTPUT_DIR, "_Zrzuty_ekranu")
+        os.makedirs(ss_dir, exist_ok=True)
+        ss_tasks = [
+            (s_path, ss_dir, "", "Brak danych GPS", "_Zrzuty_ekranu", "Wykryto zrzut ekranu")
+            for s_path in screenshots
+        ]
+        with ThreadPoolExecutor(max_workers=min(CPU_WORKERS, len(ss_tasks))) as ss_pool:
+            report_rows.extend(ss_pool.map(copy_single_file, ss_tasks))
+
+    photo_records.sort(key=lambda x: x["dt"])
+    sessions = []
+    current_session = []
+    for rec in photo_records:
+        if not current_session:
+            current_session.append(rec)
+        elif (rec["dt"] - current_session[-1]["dt"]) &lt;= timedelta(hours=SESSION_GAP_HOURS):
+            current_session.append(rec)
+        else:
+            sessions.append(current_session)
+            current_session = [rec]
+    if current_session:
+        sessions.append(current_session)
+
+    with ThreadPoolExecutor(max_workers=GPU_WORKERS) as gpu_pool:
+        futures = [gpu_pool.submit(process_single_session, s) for s in sessions]
+        for future in tqdm(as_completed(futures), total=len(futures), desc="Przetwarzanie GPU+CPU"):
+            report_rows.extend(future.result())
+
+    report_path = os.path.join(OUTPUT_DIR, "raport_sortowania.csv")
+    with open(report_path, "w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f, delimiter=";")
+        writer.writerow(["Plik", "Data", "GPS", "Kategoria", "Folder_Docelowy", "Co_Widzialo_AI"])
+        writer.writerows(report_rows)
+
+    print(f"\nZakończono! Sprawdź '{OUTPUT_DIR}' oraz raport '{report_path}'.")
+
+if __name__ == "__main__":
+    run_turbo_sort()</code></pre>
+      </div>
+
+      <!-- Kontener pliku Streamlit -->
+      <div id="panel-ui" class="hidden overflow-hidden rounded-xl border border-ghborder bg-ghsurface">
+        <div class="flex items-center justify-between border-b border-ghborder bg-ghsurface2/70 px-4 py-2.5">
+          <span class="font-mono text-xs font-medium text-ghtext">app.py</span>
+          <button type="button" onclick="copyCode('code-ui', 'btn-copy-ui')" id="btn-copy-ui" class="rounded-md border border-ghborder bg-ghsurface px-3 py-1 text-xs font-medium text-ghtext hover:bg-ghbg transition">
+            Kopiuj kod
+          </button>
+        </div>
+        <pre class="max-h-[620px] overflow-auto bg-ghbg p-4 font-mono text-xs leading-relaxed text-ghtext"><code id="code-ui">import os
+import io
+import csv
+import shutil
+from datetime import datetime, timedelta
+from typing import Literal
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import streamlit as st
+from PIL import Image, ExifTags
+from pydantic import BaseModel
+import reverse_geocoder as rg
+import ollama
+
+try:
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:
+    pass
+
+st.set_page_config(page_title="Sorter Wakacyjny AI (Qwen2.5-VL)", page_icon="🧠", layout="wide")
+
+VALID_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".heic")
+CPU_THREADS = os.cpu_count() or 4
+
+DEFAULT_CATEGORY_DESCRIPTIONS = (
+    "Dokumenty_i_Paragony: paragony, faktury, bilety, rozkłady jazdy, potwierdzenia rezerwacji, kartki lub notatki\n"
+    "Plaza_i_Woda: plaża, morze, jezioro, kąpiel, sporty wodne, wybrzeże\n"
+    "Gory_i_Przyroda: góry, szlaki, las, przyroda, widoki naturalne\n"
+    "Zwiedzanie_i_Miasto: zabytki, architektura, ulice, muzea, spacery po mieście\n"
+    "Jedzenie_i_Restauracje: posiłki, restauracje, kawiarnie, deser, napoje\n"
+    "Podroz_i_Transport: przejazd samochodem, pociągiem, samolotem, dworce, lotniska, trasa\n"
+    "Spotkania_i_Portrety: bliskie selfie, portrety lub spotkania bez kontekstu turystycznego/miejsca"
+)
+
+SYSTEM_PROMPT = """Jesteś precyzyjnym fotoedytorem porządkującym album z wakacji.
+Otrzymujesz 1 do 3 reprezentatywnych zdjęć z JEDNEJ sesji (zrobionych w tym samym czasie) oraz dane o lokalizacji GPS.
+
+ZADANIE:
+1. Określ główny temat całej sesji (wybierz jeden z dostępnych typów).
+2. Wymyśl krótką, naturalną polską nazwę folderu (2-4 słowa, bez znaków specjalnych), np. "Wycieczka w góry", "Zwiedzanie centrum", "Obiad nad morzem".
+3. Jeśli podano miasto/kraj z GPS i pasuje do zdjęć, możesz dodać je po myślniku (np. "Zwiedzanie - Rzym", "Plaża - Sopot"). Jeśli brak GPS lub to mała nieznana wieś, NIE zgaduj nazwy miasta!
+
+ZASADY PRIORYTETÓW:
+- Jeśli zdjęcia przedstawiają paragony, bilety, rozkłady jazdy lub skany kartek -&gt; wybierz "Dokumenty_i_Paragony".
+- Jeśli ludzie stoją na tle zabytków, miasta, gór lub plaży -&gt; wybierz kategorię MIEJSCA ("Zwiedzanie_i_Miasto", "Gory_i_Przyroda", "Plaza_i_Woda"), a NIE "Spotkania_i_Portrety".
+- Wybierz "Spotkania_i_Portrety" tylko dla bliskich selfie lub spotkań w domu/ogrodzie bez kontekstu turystycznego."""
+
+POLISH_MONTHS = {
+    1: "01_Styczen", 2: "02_Luty", 3: "03_Marzec", 4: "04_Kwiecien",
+    5: "05_Maj", 6: "06_Czerwiec", 7: "07_Lipiec", 8: "08_Sierpien",
+    9: "09_Wrzesien", 10: "10_Pazdziernik", 11: "11_Listopad", 12: "12_Grudzien"
+}
+
+class SessionClassification(BaseModel):
+    typ_sesji: Literal[
+        "Dokumenty_i_Paragony",
+        "Plaza_i_Woda",
+        "Gory_i_Przyroda",
+        "Zwiedzanie_i_Miasto",
+        "Jedzenie_i_Restauracje",
+        "Podroz_i_Transport",
+        "Spotkania_i_Portrety"
+    ]
+    nazwa_wydarzenia: str
+    co_widac: str
+
+def _convert_to_degrees(value):
+    return float(value[0]) + (float(value[1]) / 60.0) + (float(value[2]) / 3600.0)
+
+def get_image_files(folder_path):
+    if not os.path.exists(folder_path):
+        return []
+    return [
+        os.path.join(folder_path, f)
+        for f in os.listdir(folder_path)
+        if f.lower().endswith(VALID_EXTENSIONS)
+    ]
+
+def extract_exif_info(file_path):
+    dt = None
+    gps_coords = None
+    has_camera_make = False
+    try:
+        with Image.open(file_path) as img:
+            exif_raw = img._getexif()
+            if exif_raw:
+                exif = {ExifTags.TAGS.get(k, k): v for k, v in exif_raw.items()}
+                if "Make" in exif or "Model" in exif:
+                    has_camera_make = True
+                for date_tag in ("DateTimeOriginal", "DateTimeDigitized", "DateTime"):
+                    if date_tag in exif:
+                        try:
+                            dt = datetime.strptime(str(exif[date_tag]).strip(), "%Y:%m:%d %H:%M:%S")
+                            break
+                        except ValueError:
+                            pass
+                if "GPSInfo" in exif:
+                    gps_info = {ExifTags.GPSTAGS.get(k, k): v for k, v in exif["GPSInfo"].items()}
+                    if "GPSLatitude" in gps_info and "GPSLongitude" in gps_info:
+                        lat = _convert_to_degrees(gps_info["GPSLatitude"])
+                        if gps_info.get("GPSLatitudeRef") == "S":
+                            lat = -lat
+                        lon = _convert_to_degrees(gps_info["GPSLongitude"])
+                        if gps_info.get("GPSLongitudeRef") == "W":
+                            lon = -lon
+                        gps_coords = (lat, lon)
+    except Exception:
+        pass
+
+    if dt is None:
+        dt = datetime.fromtimestamp(os.path.getmtime(file_path))
+
+    fname_lower = os.path.basename(file_path).lower()
+    is_screenshot = (
+        "screenshot" in fname_lower
+        or "zrzut" in fname_lower
+        or (fname_lower.endswith(".png") and not has_camera_make)
+    )
+    return {"path": file_path, "dt": dt, "gps": gps_coords, "is_ss": is_screenshot}
+
+def get_location_name(coords_list):
+    valid = [c for c in coords_list if c is not None]
+    if not valid:
+        return "Brak danych GPS"
+    lat, lon = valid[len(valid) // 2]
+    res = rg.search((lat, lon), mode=1)
+    if res:
+        return f"{res[0].get('name', '')} ({res[0].get('cc', '')})"
+    return "Brak danych GPS"
+
+def prepare_image_bytes(file_path, max_size=448):
+    with Image.open(file_path) as img:
+        img_copy = img.convert("RGB")
+        img_copy.thumbnail((max_size, max_size))
+        buf = io.BytesIO()
+        img_copy.save(buf, format="JPEG", quality=75)
+        return buf.getvalue()
+
+def sanitize_folder_name(name):
+    for ch in '&lt;&gt;:"/\\|?*':
+        name = name.replace(ch, "")
+    name = " ".join(name.split()).strip().strip(".")
+    return name[:80].rstrip() or "Wydarzenie"
+
+def select_sample_paths(session):
+    n = len(session)
+    if n &lt;= 5:
+        return [session[n // 2]["path"]]
+    if n &lt;= 15:
+        return [session[0]["path"], session[n // 2]["path"]]
+    return [session[0]["path"], session[n // 2]["path"], session[-1]["path"]]
+
+def build_sessions(photo_records, gap_hours):
+    ordered = sorted(photo_records, key=lambda x: x["dt"])
+    sessions = []
+    current = []
+    for rec in ordered:
+        if not current:
+            current.append(rec)
+        elif (rec["dt"] - current[-1]["dt"]) &lt;= timedelta(hours=gap_hours):
+            current.append(rec)
+        else:
+            sessions.append(current)
+            current = [rec]
+    if current:
+        sessions.append(current)
+    return sessions
+
+def classify_session_with_vlm(session, model_name, extra_rules=""):
+    session_dt = session[0]["dt"]
+    location_str = get_location_name([p["gps"] for p in session])
+    sample_paths = select_sample_paths(session)
+    images_bytes = [prepare_image_bytes(p, max_size=448) for p in sample_paths]
+
+    prompt_system = SYSTEM_PROMPT
+    if extra_rules.strip():
+        prompt_system = f"{SYSTEM_PROMPT}\n\nDODATKOWE OPISY KATEGORII:\n{extra_rules.strip()}"
+
+    user_msg = (
+        f"Data sesji: {session_dt.strftime('%Y-%m-%d %H:%M')}\n"
+        f"Liczba zdjęć w sesji: {len(session)}\n"
+        f"Lokalizacja z GPS: {location_str}\n"
+        f"Przeanalizuj załączone zdjęcia reprezentatywne i nazwij to wydarzenie."
+    )
+
+    response = ollama.chat(
+        model=model_name,
+        messages=[
+            {"role": "system", "content": prompt_system},
+            {"role": "user", "content": user_msg, "images": images_bytes}
+        ],
+        format=SessionClassification.model_json_schema(),
+        options={
+            "temperature": 0.1,
+            "num_ctx": 4096,
+            "num_predict": 220,
+            "num_thread": CPU_THREADS
+        }
+    )
+
+    res = SessionClassification.model_validate_json(response.message.content)
+    event_name = sanitize_folder_name(res.nazwa_wydarzenia) or res.typ_sesji
+    return res.typ_sesji, event_name, res.co_widac, location_str, sample_paths
+
+def resolve_target_dir(output_dir, event_type, event_name, session_dt):
+    if event_type == "Dokumenty_i_Paragony":
+        return os.path.join(output_dir, "_Dokumenty_i_Paragony")
+    year_str = str(session_dt.year)
+    month_str = f"{session_dt.year}_{POLISH_MONTHS[session_dt.month]}"
+    day_prefix = session_dt.strftime("%d")
+    return os.path.join(output_dir, year_str, month_str, f"{day_prefix}_{event_name}")
+
+def transfer_file(src_path, target_dir, move_files=False):
+    os.makedirs(target_dir, exist_ok=True)
+    orig_name = os.path.basename(src_path)
+    dest_path = os.path.join(target_dir, orig_name)
+    if os.path.exists(dest_path):
+        base, ext = os.path.splitext(orig_name)
+        dest_path = os.path.join(target_dir, f"{base}_kopia{ext}")
+    if move_files:
+        shutil.move(src_path, dest_path)
+    else:
+        shutil.copy2(src_path, dest_path)
+    return orig_name, dest_path
+
+st.sidebar.header("⚙️ Ustawienia Qwen2.5-VL (Ollama)")
+model_name = st.sidebar.selectbox("Model wizyjny:", ["qwen2.5vl:7b"], index=0)
+session_gap_hours = st.sidebar.slider("Odstęp między sesjami (godz.):", min_value=1, max_value=12, value=3)
+gpu_workers = st.sidebar.selectbox("Równoległe sesje (GPU_WORKERS):", [1, 2], index=0)
+
+st.title("🧠 Sorter Zdjęć Wakacyjnych (Qwen2.5-VL — Sesje + GPS)")
+col1, col2 = st.columns(2)
+with col1:
+    input_dir = st.text_input("Folder źródłowy:", value="input_photos")
+with col2:
+    output_dir = st.text_input("Folder docelowy:", value="sorted_photos")
+
+with st.expander("Opis 7 kategorii (zgodnych ze skryptem)"):
+    category_rules = st.text_area("Definicje kategorii:", value=DEFAULT_CATEGORY_DESCRIPTIONS, height=180)
+
+col_btn1, col_btn2 = st.columns(2)
+with col_btn1:
+    preview_btn = st.button("👁️ Testuj na pierwszych 3 sesjach (Podgląd AI)")
+with col_btn2:
+    move_files = st.checkbox("Przenieś pliki zamiast kopiować", value=False)
+    sort_btn = st.button("🚀 Sortuj wszystkie zdjęcia", type="primary")
+
+if preview_btn:
+    files = get_image_files(input_dir)
+    if not files:
+        st.error(f"Brak zdjęć w folderze `{input_dir}`.")
+    else:
+        with ThreadPoolExecutor(max_workers=CPU_THREADS) as pool:
+            extracted = list(pool.map(extract_exif_info, files))
+        photos = [x for x in extracted if not x["is_ss"]]
+        sessions = build_sessions(photos, session_gap_hours)[:3]
+        for s_idx, session in enumerate(sessions, start=1):
+            session_dt = session[0]["dt"]
+            event_type, event_name, reason, loc_str, sample_paths = classify_session_with_vlm(
+                session, model_name, category_rules
+            )
+            dest_preview = resolve_target_dir(output_dir, event_type, event_name, session_dt)
+            st.markdown(f"### Sesja {s_idx} — `{session_dt.strftime('%Y-%m-%d %H:%M')}` ({len(session)} zdjęć | GPS: `{loc_str}`)")
+            st.markdown(f"**Kategoria:** `{event_type}` | **Folder:** `{dest_preview}`")
+            st.info(f"🤖 AI widzi: *{reason}*")
+            img_cols = st.columns(len(sample_paths))
+            for c_idx, sp in enumerate(sample_paths):
+                with img_cols[c_idx]:
+                    st.image(sp, caption=os.path.basename(sp), use_container_width=True)
+
+if sort_btn:
+    files = get_image_files(input_dir)
+    if not files:
+        st.error(f"Brak zdjęć w folderze `{input_dir}`.")
+    else:
+        os.makedirs(output_dir, exist_ok=True)
+        progress_bar = st.progress(0)
+        status_text = st.empty()
+        report_rows = []
+        stats = {}
+
+        with ThreadPoolExecutor(max_workers=CPU_THREADS) as pool:
+            extracted = list(pool.map(extract_exif_info, files))
+
+        screenshots = [x["path"] for x in extracted if x["is_ss"]]
+        photos = [x for x in extracted if not x["is_ss"]]
+
+        if screenshots:
+            ss_dir = os.path.join(output_dir, "_Zrzuty_ekranu")
+            for sp in screenshots:
+                orig_name, dest_path = transfer_file(sp, ss_dir, move_files)
+                report_rows.append([orig_name, "", "", "_Zrzuty_ekranu", dest_path, "Wykryto zrzut ekranu"])
+            stats["_Zrzuty_ekranu"] = len(screenshots)
+
+        sessions = build_sessions(photos, session_gap_hours)
+        total_steps = max(len(sessions), 1)
+        completed_steps = 0
+
+        def handle_session(sess):
+            s_dt = sess[0]["dt"]
+            try:
+                ev_type, ev_name, reason, loc_str, _ = classify_session_with_vlm(
+                    sess, model_name, category_rules
+                )
+            except Exception as err:
+                ev_type = "Nieklasyfikowane"
+                ev_name = f"Sesja_{s_dt.strftime('%Y%m%d_%H%M')}"
+                reason = f"Błąd: {err}"
+                loc_str = get_location_name([p["gps"] for p in sess])
+
+            t_dir = resolve_target_dir(output_dir, ev_type, ev_name, s_dt)
+            rows = []
+            for p in sess:
+                orig_name, dest_path = transfer_file(p["path"], t_dir, move_files)
+                rows.append([orig_name, s_dt.strftime("%Y-%m-%d %H:%M"), loc_str, ev_type, t_dir, reason])
+            return t_dir, rows
+
+        if sessions:
+            with ThreadPoolExecutor(max_workers=gpu_workers) as gpu_pool:
+                futures = [gpu_pool.submit(handle_session, s) for s in sessions]
+                for fut in as_completed(futures):
+                    t_dir, rows = fut.result()
+                    report_rows.extend(rows)
+                    rel_label = os.path.relpath(t_dir, output_dir)
+                    stats[rel_label] = stats.get(rel_label, 0) + len(rows)
+                    completed_steps += 1
+                    status_text.text(f"Przetworzono sesji: {completed_steps}/{total_steps}")
+                    progress_bar.progress(completed_steps / total_steps)
+        else:
+            progress_bar.progress(1.0)
+
+        report_path = os.path.join(output_dir, "raport_sortowania.csv")
+        with open(report_path, "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.writer(f, delimiter=";")
+            writer.writerow(["Plik", "Data", "GPS", "Kategoria", "Folder_Docelowy", "Co_Widzialo_AI"])
+            writer.writerows(report_rows)
+
+        status_text.text("Zakończono!")
+        st.success(f"Posortowano {len(report_rows)} plików. Raport zapisano w `{report_path}`.")
+        if stats:
+            st.bar_chart(stats)</code></pre>
+      </div>
+
+      <!-- Powiadomienie o skopiowaniu kodu -->
+      <div id="copy-toast" class="hidden rounded-lg border border-ghsuccess/40 bg-ghsuccess/10 px-4 py-2 text-xs font-medium text-ghsuccess">
+        Skopiowano kod źródłowy do schowka.
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-ghborder bg-ghsurface mt-12">
+    <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ghmuted">
+      <span>Sorter Wakacyjny AI • Model <code class="text-ghtext">qwen2.5vl:7b</code> • CPU + AMD iGPU (Vulkan)</span>
+      <span>Dokumentacja i kod źródłowy w jednym pliku</span>
+    </div>
+  </footer>
+
+  <script>
+    // Przełączanie zakładek między smart_sorter_turbo.py a app.py
+    function switchTab(tabName) {
+      const isCli = tabName === 'cli';
+      const panelCli = document.getElementById('panel-cli');
+      const panelUi = document.getElementById('panel-ui');
+      const tabCli = document.getElementById('tab-cli');
+      const tabUi = document.getElementById('tab-ui');
+
+      if (!panelCli || !panelUi || !tabCli || !tabUi) return;
+
+      panelCli.classList.toggle('hidden', !isCli);
+      panelUi.classList.toggle('hidden', isCli);
+
+      tabCli.setAttribute('aria-selected', String(isCli));
+      tabUi.setAttribute('aria-selected', String(!isCli));
+
+      if (isCli) {
+        tabCli.className = 'rounded-md bg-ghsurface2 px-3 py-1.5 font-mono text-xs font-medium text-white transition';
+        tabUi.className = 'rounded-md px-3 py-1.5 font-mono text-xs font-medium text-ghmuted hover:text-white transition';
+      } else {
+        tabUi.className = 'rounded-md bg-ghsurface2 px-3 py-1.5 font-mono text-xs font-medium text-white transition';
+        tabCli.className = 'rounded-md px-3 py-1.5 font-mono text-xs font-medium text-ghmuted hover:text-white transition';
+      }
+    }
+
+    // Kopiowanie kodu źródłowego do schowka z obsługą awaryjną execCommand
+    function copyCode(codeElementId, buttonId) {
+      const codeEl = document.getElementById(codeElementId);
+      const btnEl = document.getElementById(buttonId);
+      const toastEl = document.getElementById('copy-toast');
+      if (!codeEl) return;
+
+      const textToCopy = codeEl.textContent || '';
+
+      function onCopied() {
+        if (btnEl) {
+          const prevLabel = btnEl.textContent;
+          btnEl.textContent = 'Skopiowano!';
+          setTimeout(() => {
+            btnEl.textContent = prevLabel || 'Kopiuj kod';
+          }, 1800);
+        }
+        if (toastEl) {
+          toastEl.classList.remove('hidden');
+          setTimeout(() => {
+            toastEl.classList.add('hidden');
+          }, 2200);
+        }
+      }
+
+      try {
+        const tempTextarea = document.createElement('textarea');
+        tempTextarea.value = textToCopy;
+        tempTextarea.setAttribute('readonly', '');
+        tempTextarea.style.position = 'fixed';
+        tempTextarea.style.left = '-9999px';
+        document.body.appendChild(tempTextarea);
+        tempTextarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempTextarea);
+        onCopied();
+      } catch (err) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(textToCopy).then(onCopied).catch(() => {});
+        }
+      }
+    }
+  </script>
+</body>
+</html>
